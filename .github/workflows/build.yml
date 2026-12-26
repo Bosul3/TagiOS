@@ -1,0 +1,27 @@
+name: Construieste TagiOS
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unelte
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools python3-pil
+      - name: Construieste ISO
+        run: sudo ./build.sh
+      - name: Publica in Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.1-${{ github.run_number }}" TagiOS.iso TagiOS.iso.sha256 \
+            --title "TagiOS ${{ github.run_number }}" \
+            --notes "Scrie TagiOS.iso pe un stick USB cu Rufus. Porneste de pe stick."

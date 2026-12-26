@@ -1,0 +1,109 @@
+#!/usr/bin/python3 -s
+import gi, os, json, re, threading, urllib.parse, urllib.request
+gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1')
+from gi.repository import Gtk, Gdk, GLib, Gio, WebKit2 as W
+APP='/usr/share/tagi-browser'
+HOME='tagi://home/'
+DATA=os.path.expanduser('~/.local/share/tagi-browser'); os.makedirs(DATA,exist_ok=True)
+
+def read(n,mode='r'):
+    with open(os.path.join(APP,n),mode) as f: return f.read()
+def page(n):
+    h=read(n).replace('https://tagi.home','tagi://home')
+    h=h.replace('action="https://duckduckgo.com/"','action="tagi://home/search"')
+    return h.encode()
+def reply(req,data,mime):
+    req.finish(Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data)),len(data),mime)
+def web(req,qs):
+    q=urllib.parse.parse_qs(qs)
+    url='https://html.duckduckgo.com/html/?kl=ro-ro&q='+urllib.parse.quote(q.get('q',[''])[0])
+    body=q.get('next',[None])[0]
+    def run():
+        try:
+            r=urllib.request.Request(url,data=body.encode() if body else None,headers={'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) TagiBrowser'})
+            data=urllib.request.urlopen(r,timeout=20).read()
+        except Exception: data=b''
+        GLib.idle_add(reply,req,data,'text/html')
+    threading.Thread(target=run,daemon=True).start()
+def scheme(req):
+    u=urllib.parse.urlparse(req.get_uri())
+    if u.path=='/logo.png': reply(req,read('logo.png','rb'),'image/png')
+    elif u.path=='/search': reply(req,page('search.html'),'text/html')
+    elif u.path=='/web': web(req,u.query)
+    else: reply(req,page('home.html'),'text/html')
+
+ctx=W.WebContext.new_with_website_data_manager(W.WebsiteDataManager(base_data_directory=DATA,base_cache_directory=DATA+'/cache'))
+ctx.register_uri_scheme('tagi',scheme)
+sm=ctx.get_security_manager(); sm.register_uri_scheme_as_secure('tagi'); sm.register_uri_scheme_as_cors_enabled('tagi')
+ctx.get_cookie_manager().set_persistent_storage(DATA+'/cookies',W.CookiePersistentStorage.SQLITE)
+ucm=W.UserContentManager()
+ucm.add_script(W.UserScript.new(read('youtube.js'),W.UserContentInjectedFrames.ALL_FRAMES,W.UserScriptInjectionTime.START,['https://*.youtube.com/*'],None))
+rules=[{"trigger":{"url-filter":r"^https?://([^/]+\.)?"+re.escape(d.strip())+"[/:]"},"action":{"type":"block"}} for d in read('blocklist.txt').split() if d.strip()]
+store=W.UserContentFilterStore.new(DATA+'/filters')
+def saved(s,res):
+    try: ucm.add_filter(s.save_finish(res))
+    except Exception as e: print('filtru:',e)
+store.save('ads',GLib.Bytes.new(json.dumps(rules).encode()),None,saved)
+def download(c,d):
+    def dest(d,name):
+        folder=GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or os.path.expanduser('~')
+        path=os.path.join(folder,os.path.basename(name) or 'fisier'); i=1
+        while os.path.exists(path): path=os.path.join(folder,'%d-%s'%(i,os.path.basename(name))); i+=1
+        d.set_destination(GLib.filename_to_uri(path)); return True
+    d.connect('decide-destination',dest)
+ctx.connect('download-started',download)
+
+class Browser(Gtk.Window):
+    def __init__(s,url):
+        super().__init__(title='Tagi Browser'); s.set_default_size(1000,680); s.set_icon_name('tagi-browser')
+        box=Gtk.Box(orientation=1); s.add(box)
+        bar=Gtk.Box(spacing=4,margin=4); box.pack_start(bar,False,False,0)
+        def btn(icon,tip,fn):
+            b=Gtk.Button.new_from_icon_name(icon,Gtk.IconSize.BUTTON); b.set_tooltip_text(tip); b.connect('clicked',lambda *_:fn()); bar.pack_start(b,False,False,0)
+        btn('go-previous','Înapoi',lambda:s.view().go_back())
+        btn('go-next','Înainte',lambda:s.view().go_forward())
+        btn('view-refresh','Reîncarcă',lambda:s.view().reload())
+        btn('go-home','Acasă',lambda:s.view().load_uri(HOME))
+        s.entry=Gtk.Entry(placeholder_text='Caută sau scrie o adresă'); bar.pack_start(s.entry,True,True,0); s.entry.connect('activate',s.go)
+        btn('tab-new','Tab nou',lambda:s.tab(HOME))
+        s.nb=Gtk.Notebook(scrollable=True); box.pack_start(s.nb,True,True,0)
+        s.nb.connect('switch-page',lambda n,p,i:s.entry.set_text(s.show_uri(p)))
+        s.connect('destroy',Gtk.main_quit); s.connect('key-press-event',s.key)
+        s.tab(url); s.show_all()
+    def view(s): return s.nb.get_nth_page(s.nb.get_current_page())
+    def show_uri(s,v):
+        u=v.get_uri() or ''; return '' if u==HOME else u
+    def tab(s,url,related=None):
+        v=W.WebView(related_view=related) if related else W.WebView(web_context=ctx,user_content_manager=ucm)
+        lab=Gtk.Box(spacing=4); t=Gtk.Label(label='Tab nou',ellipsize=3,width_chars=16,max_width_chars=16)
+        x=Gtk.Button.new_from_icon_name('window-close',Gtk.IconSize.MENU); x.set_relief(2)
+        x.connect('clicked',lambda *_:s.close_tab(v)); lab.pack_start(t,True,True,0); lab.pack_start(x,False,False,0); lab.show_all()
+        v.connect('notify::title',lambda *_:t.set_text(v.get_title() or 'Tab nou'))
+        v.connect('notify::uri',lambda *_:s.view()==v and s.entry.set_text(s.show_uri(v)))
+        v.connect('create',lambda view,a:s.tab(None,related=view))
+        v.show(); i=s.nb.append_page(v,lab); s.nb.set_current_page(i)
+        if url: v.load_uri(url)
+        return v
+    def close_tab(s,v):
+        if s.nb.get_n_pages()==1: s.destroy()
+        else: s.nb.remove_page(s.nb.page_num(v)); v.destroy()
+    def go(s,e):
+        t=e.get_text().strip()
+        if not t: return
+        if re.match(r'^(https?|tagi|file)://',t): u=t
+        elif ' ' not in t and '.' in t: u='https://'+t
+        else: u=HOME+'search?q='+urllib.parse.quote(t)
+        s.view().load_uri(u); s.view().grab_focus()
+    def key(s,w,ev):
+        if ev.state & Gdk.ModifierType.CONTROL_MASK:
+            k=Gdk.keyval_name(ev.keyval).lower()
+            if k=='t': s.tab(HOME); s.entry.grab_focus()
+            elif k=='w': s.close_tab(s.view())
+            elif k=='l': s.entry.grab_focus()
+            else: return False
+            return True
+        return False
+
+import sys
+Browser(sys.argv[1] if len(sys.argv)>1 else HOME)
+Gtk.main()
