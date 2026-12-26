@@ -7,7 +7,7 @@ JAR=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
 rm -rf out && mkdir -p out/classes out/dex
 "$BT/aapt2" compile --dir res -o out/res.zip
 "$BT/aapt2" link -o out/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets out/res.zip
-javac -source 8 -target 8 -classpath "$JAR" -d out/classes src/com/tagi/os/*.java
+javac -source 8 -target 8 -classpath "$JAR" -d out/classes src/com/tagi/store/*.java
 "$BT/d8" --release --min-api 24 --lib "$JAR" --output out/dex $(find out/classes -name '*.class')
 (cd out/dex && zip -q ../base.apk classes.dex)
 "$BT/zipalign" -f 4 out/base.apk out/aligned.apk
