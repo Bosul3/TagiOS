@@ -1,0 +1,43 @@
+<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tagi Store</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
+body{background:#10121a;color:#fff;padding-bottom:20px}
+header{position:sticky;top:0;background:#10121a;padding:14px}
+h1{font-size:24px;margin-bottom:10px}h1 b{color:#e8261f}
+input{width:100%;padding:12px 18px;border-radius:24px;border:0;background:#222633;color:#fff;font-size:16px}
+#cats{display:flex;gap:8px;overflow:auto;margin-top:10px}
+#cats button{border:0;border-radius:18px;padding:8px 16px;background:#222633;color:#ccc;white-space:nowrap}#cats button.on{background:#e8261f;color:#fff}
+.app{display:flex;align-items:center;gap:12px;margin:10px 14px;padding:12px;background:#1a1d28;border-radius:14px}
+.ic{width:52px;height:52px;flex:none;border-radius:13px;display:grid;place-items:center;font-size:24px;font-weight:bold}
+.t{flex:1;min-width:0}.t small{display:block;color:#9aa;margin-top:3px}
+.app button{border:0;border-radius:20px;padding:10px 16px;background:#e8261f;color:#fff;font-size:14px}
+p{text-align:center;color:#888;margin-top:30px}
+</style>
+<header><h1><b>Tagi</b> Store</h1><input id="q" placeholder="Caută aplicații și jocuri"><div id="cats"></div></header>
+<div id="list"></div>
+<script>
+const $=s=>document.querySelector(s),A=window.Android;
+let apps=[],cat='Toate';
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function draw(){
+ const q=$('#q').value.toLowerCase();
+ $('#cats').replaceChildren(...['Toate',...new Set(apps.map(a=>a.cat))].map(c=>{const b=el('button',c==cat?'on':'',c);b.onclick=()=>{cat=c;draw()};return b}));
+ const found=apps.filter(a=>(cat=='Toate'||a.cat==cat)&&(a.name+a.desc).toLowerCase().includes(q));
+ $('#list').replaceChildren(...found.map(a=>{
+  const d=el('div','app'),i=el('div','ic',a.name[0]),t=el('div','t'),have=A&&A.installed(a.package);
+  i.style.background='hsl('+[...a.name].reduce((n,c)=>n+c.charCodeAt(0)*7,0)%360+' 60% 45%)';
+  t.append(el('b','',a.name),el('small','',a.desc));
+  const b=el('button','',have?'Deschide':a.apk?'Instalează':'Google Play');
+  b.onclick=()=>{if(!A)return;have?A.open(a.package):a.apk?A.install(a.name,a.apk):A.play(a.package)};
+  d.append(i,t,b);return d}));
+ if(!found.length)$('#list').append(el('p','','Nimic găsit.'));
+}
+$('#q').oninput=draw;
+const load=u=>fetch(u,{cache:'no-store'}).then(r=>r.json()).then(j=>{apps=j;draw()});
+function start(){
+ load('https://raw.githubusercontent.com/Bosul3/TagiOS/main/store/apps.json').catch(()=>{
+  if(A){apps=JSON.parse(A.localCatalog());draw()}else load('apps.json')});
+}
+start();
+</script></html>

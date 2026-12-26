@@ -1,0 +1,8 @@
+[
+ {"name":"TagiOS","cat":"Tagi","desc":"Desktopul TagiOS pe telefon","package":"com.tagi.os","apk":"https://github.com/Bosul3/TagiOS/releases/download/apk-1/TagiOS.apk"},
+ {"name":"Spotify","cat":"Muzică","desc":"Muzică și podcasturi","package":"com.spotify.music"},
+ {"name":"VLC","cat":"Muzică","desc":"Player video și audio","package":"org.videolan.vlc"},
+ {"name":"Discord","cat":"Social","desc":"Chat și apeluri cu prietenii","package":"com.discord"},
+ {"name":"Roblox","cat":"Jocuri","desc":"Jocuri create de utilizatori","package":"com.roblox.client"},
+ {"name":"Minecraft","cat":"Jocuri","desc":"Construiește și explorează (cu plată)","package":"com.mojang.minecraftpe"}
+]

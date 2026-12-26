@@ -1,0 +1,19 @@
+name: Construieste Tagi Store
+on:
+  push:
+    branches: [main]
+    paths: ['store/**', '.github/workflows/store.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  store:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: store/build.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "store-${{ github.run_number }}" store/TagiStore.apk \
+            --title "Tagi Store ${{ github.run_number }}" --notes "Tagi Store pentru Android 8 sau mai nou."

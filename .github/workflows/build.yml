@@ -2,7 +2,7 @@ name: Construieste TagiOS
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'android/**', '.github/workflows/**']
+    paths-ignore: ['README.md', 'android/**', 'store/**', '.gitignore', '.github/workflows/**']
   workflow_dispatch:
 permissions:
   contents: write
