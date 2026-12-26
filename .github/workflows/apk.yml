@@ -1,0 +1,19 @@
+name: Construieste APK
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: android/build.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "apk-${{ github.run_number }}" android/TagiOS.apk \
+            --title "TagiOS APK ${{ github.run_number }}" --notes "Aplicatia TagiOS pentru Android 7 sau mai nou."

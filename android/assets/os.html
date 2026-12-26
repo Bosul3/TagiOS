@@ -1,0 +1,110 @@
+<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>TagiOS</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;overflow:hidden}
+#desk{position:fixed;inset:0;background:linear-gradient(var(--a),var(--b));overflow:hidden}
+#desk i{position:absolute;border-radius:50%;width:var(--s);height:var(--s);background:var(--c);left:var(--x);top:var(--y)}
+#icons{position:absolute;top:12px;left:8px;bottom:64px;display:flex;flex-direction:column;flex-wrap:wrap;gap:6px}
+.ic{width:80px;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;color:#14213d;padding:6px 0}
+.g{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;font-size:22px;color:#fff;font-weight:bold;background:var(--k);overflow:hidden}
+.g img{width:40px}.g.w{background:#fff}
+#bar{position:fixed;left:0;right:0;bottom:0;height:54px;background:#282b36;display:flex;align-items:center;justify-content:center;gap:6px;z-index:50}
+#bar button{width:42px;height:42px;border:0;border-radius:9px;background:none;display:grid;place-items:center}
+#bar button.on{background:#4a90e2}#bar .g{width:32px;height:32px;font-size:17px;border-radius:8px}#bar .g img{width:30px}
+#clock{position:absolute;right:8px;color:#fff;font-size:12px;text-align:right}
+#menu{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:75%;background:#f7f8fa;border-radius:14px;box-shadow:0 8px 30px #0005;z-index:60;padding:14px;display:none;flex-direction:column;gap:10px}
+#q{padding:11px 16px;border-radius:22px;border:2px solid #4a90e2;font-size:15px;user-select:text}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));justify-items:center;overflow:auto}
+.win{position:fixed;left:8px;right:8px;top:12px;bottom:62px;max-width:640px;margin:auto;background:#fff;border-radius:10px;box-shadow:0 6px 24px #0006;display:none;flex-direction:column;overflow:hidden}
+.head{display:flex;align-items:center;justify-content:space-between;background:#eceef2;padding:4px 6px 4px 14px;font-weight:bold;font-size:14px;color:#333}
+.head button{border:0;background:none;font-size:18px;width:36px;height:32px}
+.body{flex:1;overflow:auto;padding:12px;position:relative;color:#222}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.row span{flex:1}
+.btn{border:0;border-radius:8px;background:#2f6fe0;color:#fff;padding:10px 14px;font-size:15px}.btn.r{background:#d9534f}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.keys .btn{font-size:22px;padding:16px 0}
+#out{font-size:34px;text-align:right;padding:14px;min-height:70px;overflow:auto}
+#term{background:#111;color:#ddd;font:13px monospace;white-space:pre-wrap;height:100%;overflow:auto;padding:10px}
+#term input{background:none;border:0;color:#fff;font:13px monospace;outline:0;width:70%;user-select:text}
+canvas{display:block;margin:0 auto;background:#14213d;max-width:100%}
+.pad{display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;margin-top:10px}
+#mines{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;max-width:360px;margin:8px auto}
+#mines button{aspect-ratio:1;border:0;border-radius:5px;background:#8fb6ee;font-weight:bold;font-size:16px}#mines button.o{background:#eee}
+textarea{width:100%;height:100%;border:0;outline:0;font-size:16px;resize:none;user-select:text}
+</style>
+<div id="desk"><i style="--s:130vw;--x:5vw;--y:42vh;--c:#78b0f0cc"></i><i style="--s:100vw;--x:-30vw;--y:62vh;--c:#4280e0cc"></i><i style="--s:80vw;--x:12vw;--y:72vh;--c:#2858c4cc"></i><i style="--s:75vw;--x:50vw;--y:76vh;--c:#60bed6cc"></i><div id="icons"></div></div>
+<div id="wins"></div>
+<div id="menu"><input id="q" placeholder="Caută aplicații..."><div id="grid"></div></div>
+<div id="bar"></div>
+<script>
+const $=s=>document.querySelector(s);
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const APPS={
+ browser:{n:'Tagi Browser',g:'<img src="logo.png">',w:1},
+ files:{n:'Explorer',g:'📁',k:'#e0a94a'},term:{n:'Terminal',g:'&gt;_',k:'#222'},
+ store:{n:'Store',g:'⬇',k:'#2f8ae0'},set:{n:'Setări',g:'⚙',k:'#667'},
+ calc:{n:'Calculator',g:'±',k:'#3a9d6e'},notes:{n:'Notițe',g:'✎',k:'#8a5bd1'},
+ snake:{n:'Snake',g:'S',k:'#2e9e44',s:1},mines:{n:'Mines',g:'✱',k:'#c0504d',s:1}};
+let inst=get('inst',[]),timer;
+const has=id=>!APPS[id].s||inst.includes(id);
+const glyph=a=>`<div class="g${a.w?' w':''}" style="--k:${a.k||''}">${a.g}</div>`;
+function tile(id){const b=document.createElement('button');b.className='ic';b.innerHTML=glyph(APPS[id])+APPS[id].n;b.onclick=()=>open_(id);return b}
+function refresh(){
+ $('#icons').replaceChildren(...['browser','files','store','term'].concat(inst).map(tile));
+ const q=$('#q').value.toLowerCase();
+ $('#grid').replaceChildren(...Object.keys(APPS).filter(i=>has(i)&&APPS[i].n.toLowerCase().includes(q)).map(tile));
+}
+function bar(){
+ const b=$('#bar');b.innerHTML='<div id="clock"></div>';
+ const add=(html,fn,on)=>{const x=document.createElement('button');x.innerHTML=html;x.onclick=fn;if(on)x.className='on';b.appendChild(x)};
+ add('<div class="g w"><img src="logo.png"></div>',()=>{const m=$('#menu');m.style.display=m.style.display=='flex'?'none':'flex';refresh()});
+ for(const i of ['browser','files','term','store']) add(glyph(APPS[i]),()=>open_(i),document.querySelector('[data-app='+i+']'));
+ tick();
+}
+function tick(){const d=new Date(),c=$('#clock');if(c)c.innerHTML=d.toTimeString().slice(0,5)+'<br>'+d.getDate()+'.'+(d.getMonth()+1)}
+function close_(){clearInterval(timer);$('#wins').innerHTML='';bar()}
+function open_(id){
+ $('#menu').style.display='none';
+ if(id=='browser'){if(window.Android)Android.browser();else location.href='home.html';return}
+ close_();
+ const w=document.createElement('div');w.className='win';w.dataset.app=id;w.style.display='flex';
+ w.innerHTML=`<div class="head">${APPS[id].n}<button>✕</button></div><div class="body"></div>`;
+ w.querySelector('button').onclick=close_;$('#wins').appendChild(w);
+ RUN[id](w.querySelector('.body'));bar();
+}
+function row(el,label,text,fn,cls){const r=document.createElement('div');r.className='row';r.innerHTML=`<span>${label}</span>`;if(text){const b=document.createElement('button');b.className='btn '+(cls||'');b.textContent=text;b.onclick=fn;r.appendChild(b)}el.appendChild(r);return r}
+const FS={'':['Desktop','Documente','Descărcări','Imagini','Muzică']};
+const RUN={
+ files(el){const show=p=>{el.innerHTML='';if(p){row(el,'📂 '+p,'Înapoi',()=>show(''));row(el,'Folder gol')}else FS[''].forEach(f=>row(el,'📁 '+f,'Deschide',()=>show(f)))};show('')},
+ store(el){el.innerHTML='';for(const i in APPS)if(APPS[i].s){const on=inst.includes(i);row(el,APPS[i].n+' (joc)',on?'Șterge':'Instalează',()=>{inst=on?inst.filter(x=>x!=i):[...inst,i];set('inst',inst);refresh();RUN.store(el)},on?'r':'')}},
+ set(el){const T=[['Albastru','#d6eafc','#9cb8e8'],['Verde','#d8f5e0','#6fbf8f'],['Întunecat','#1b1e2b','#0c0d14'],['Apus','#ffd9b8','#c9708f']];T.forEach(t=>row(el,t[0],'Alege',()=>theme(t)));row(el,'TagiOS pentru Android, versiunea 0.1')},
+ calc(el){el.innerHTML='<div id="out">0</div><div class="keys"></div>';let s='';const out=el.querySelector('#out');
+  '789/456*123-C0=+'.split('').forEach(k=>{const b=document.createElement('button');b.className='btn';b.textContent=k;b.onclick=()=>{if(k=='C')s='';else if(k=='='){try{const r=Function('return '+s.replace(/(^|[^\d.])0+(?=\d)/g,'$1'))();s=Number.isFinite(r)?String(+r.toFixed(8)):''}catch(e){s=''}}else s+=k;out.textContent=s||'0'};el.lastChild.appendChild(b)})},
+ notes(el){const t=document.createElement('textarea');t.placeholder='Scrie aici...';t.value=get('note','');t.oninput=()=>set('note',t.value);el.appendChild(t)},
+ term(el){el.style.padding=0;el.innerHTML='<div id="term">TagiOS Terminal. Scrie help.\n</div>';const T=el.firstChild;
+  const line=()=>{const l=document.createElement('div');l.innerHTML='tagi@tagios:~$ <input autocapitalize="off" autocomplete="off">';T.appendChild(l);const i=l.querySelector('input');
+   i.onkeydown=e=>{if(e.key!='Enter')return;const c=i.value.trim(),[n,...a]=c.split(' ');l.textContent='tagi@tagios:~$ '+c;
+    if(n=='clear'){T.innerHTML=''}else if(n=='exit'){close_();return}else{const C={help:'help ls date whoami uname echo clear exit',ls:FS[''].join('  '),date:new Date().toLocaleString('ro-RO'),whoami:'tagi',uname:'TagiOS 0.1 (Android)',echo:a.join(' ')};
+    if(c)T.appendChild(Object.assign(document.createElement('div'),{textContent:Object.hasOwn(C,n)?C[n]:n+': comandă necunoscută'}))}
+    line();T.scrollTop=T.scrollHeight};i.focus()};line()},
+ snake(el){el.innerHTML='<div id="sc">Scor: 0</div><canvas width="300" height="300"></canvas><div class="pad"><span></span><button class="btn">▲</button><span></span><button class="btn">◀</button><button class="btn">▼</button><button class="btn">▶</button></div>';
+  const x=el.querySelector('canvas').getContext('2d');let s,d,f,n;
+  const food=()=>{do f=[Math.random()*15|0,Math.random()*15|0];while(s.some(p=>p+''==f+''))};
+  const reset=()=>{s=[[7,7]];d=[1,0];n=d;food()};reset();
+  const D=[[0,-1],[-1,0],[0,1],[1,0]];el.querySelectorAll('.pad button').forEach((b,i)=>b.onclick=()=>{const v=D[i];if(v[0]!=-d[0]||v[1]!=-d[1])n=v});
+  timer=setInterval(()=>{d=n;const h=[s[0][0]+d[0],s[0][1]+d[1]];
+   if(h[0]<0||h[1]<0||h[0]>14||h[1]>14||s.some(p=>p+''==h+''))reset();else{s.unshift(h);h+''==f+''?food():s.pop()}
+   x.clearRect(0,0,300,300);x.fillStyle='#e44';x.fillRect(f[0]*20,f[1]*20,19,19);x.fillStyle='#5d6';s.forEach(p=>x.fillRect(p[0]*20,p[1]*20,19,19));el.querySelector('#sc').textContent='Scor: '+(s.length-1)},200)},
+ mines(el){el.innerHTML='<div id="ms">Găsește câmpurile fără mine (10 mine)</div><div id="mines"></div><button class="btn">Joc nou</button>';el.lastChild.onclick=()=>RUN.mines(el);
+  const m=new Set();while(m.size<10)m.add(Math.random()*64|0);let done=false,left=54;const c=[];
+  const near=i=>{const r=i>>3,k=i%8,o=[];for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const y=r+a,z=k+b;if((a||b)&&y>=0&&y<8&&z>=0&&z<8)o.push(y*8+z)}return o};
+  const op=i=>{const b=c[i];if(done||b.className)return;b.className='o';if(m.has(i)){done=true;m.forEach(j=>c[j].textContent='✱');el.querySelector('#ms').textContent='Ai pierdut!';return}
+   const n=near(i).filter(j=>m.has(j)).length;b.textContent=n||'';if(!--left){done=true;el.querySelector('#ms').textContent='Ai câștigat!'}if(!n)near(i).forEach(op)};
+  for(let i=0;i<64;i++){const b=document.createElement('button');b.onclick=()=>op(i);c.push(b);el.querySelector('#mines').appendChild(b)}}
+};
+function theme(t){document.body.style.setProperty('--a',t[1]);document.body.style.setProperty('--b',t[2]);document.querySelectorAll('.ic').forEach(e=>e.style.color='');set('theme',t);
+ let s=$('#th')||document.head.appendChild(Object.assign(document.createElement('style'),{id:'th'}));s.textContent=t[0]=='Întunecat'?'#icons .ic{color:#fff}':''}
+function back(){if($('#menu').style.display=='flex'){$('#menu').style.display='none';return true}if($('.win')){close_();return true}return false}
+theme(get('theme',['Albastru','#d6eafc','#9cb8e8']));$('#q').oninput=refresh;refresh();bar();setInterval(tick,5000);
+</script></html>
