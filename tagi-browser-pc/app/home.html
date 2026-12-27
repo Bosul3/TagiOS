@@ -1,0 +1,79 @@
+<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acasă</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#fff;font-family:sans-serif;min-height:100vh;background:#1b1430}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+main{max-width:560px;margin:auto;padding:14px 16px 24px}
+.glass{background:rgba(25,16,45,.55);border:1px solid rgba(255,255,255,.14);border-radius:18px}
+#date{font-size:13px;line-height:1.5}
+#clock{text-align:center;font-size:54px;font-weight:700;margin:14px 0 8px;font-variant-numeric:tabular-nums}
+#weather{display:block;margin:0 auto 18px;padding:8px 18px;color:#fff;font:inherit;font-size:14px}
+input{font:inherit;color:#fff;background:transparent;border:0;outline:0;width:100%;min-width:0}
+input::placeholder{color:#d9d0e8}
+.field{padding:14px 18px;border-radius:30px;margin-bottom:20px}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;margin-bottom:22px;text-align:center}
+.apps a{color:#fff;text-decoration:none;font-size:11px}
+.apps i{display:grid;place-items:center;width:52px;height:52px;margin:0 auto 6px;border-radius:16px;font:700 20px sans-serif;font-style:normal}
+.apps b{display:grid;place-items:center;width:32px;height:32px;border-radius:10px}
+section{padding:14px 16px;margin-bottom:14px}
+h2{font-size:17px;margin:0 0 6px}
+li{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px}
+ul{list-style:none;margin:0;padding:0}
+li span{flex:1;min-width:0;overflow-wrap:anywhere}
+li.done span{text-decoration:line-through;opacity:.55}
+li button{background:none;border:0;color:#fff;font-size:18px;min-width:32px;min-height:32px}
+li input{width:18px;height:18px;flex:none;accent-color:#ff9e6b}
+#add{display:flex;gap:8px;border-top:1px solid rgba(255,255,255,.14);padding-top:10px}
+#add button{background:#ff9e6b;color:#2a1530;border:0;border-radius:10px;padding:6px 12px;font-weight:700}
+blockquote{margin:0;text-align:center;font-size:15px;line-height:1.5}
+.music{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.music a{color:#2a1530;background:#fff;border-radius:20px;padding:8px 14px;text-decoration:none;font-size:13px;font-weight:700;white-space:nowrap}
+</style>
+<svg id="bg" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2440"/><stop offset=".28" stop-color="#8a4a6a"/><stop offset=".45" stop-color="#e8835c"/><stop offset=".6" stop-color="#6a3a64"/></linearGradient></defs>
+<rect width="400" height="800" fill="url(#s)"/>
+<circle cx="300" cy="250" r="62" fill="#ffb27a" opacity=".18"/><circle cx="300" cy="250" r="42" fill="#ffc08a" opacity=".4"/><circle cx="300" cy="250" r="22" fill="#fff0cf"/>
+<path d="M0 390L70 320L130 370L210 290L290 375L350 330L400 365V800H0Z" fill="#8c4f70"/>
+<path d="M0 450L90 385L170 455L260 390L330 450L400 410V800H0Z" fill="#5d3661"/>
+<path d="M0 540Q100 470 210 530T400 505V800H0Z" fill="#3a2350"/>
+<path d="M0 650Q130 580 250 640T400 625V800H0Z" fill="#21152f"/>
+<path fill="#160e24" d="M20 660l14-60 14 60zM48 665l11-46 11 46zM330 645l15-66 15 66zM362 650l11-48 11 48z"/>
+</svg>
+<main>
+<div id="date"></div>
+<img src="https://tagi.home/logo.png" alt="Tagi" style="display:block;width:190px;margin:6px auto 0">
+<div id="clock"></div>
+<button id="weather" class="glass">☀ Alege orașul pentru vreme</button>
+<form id="cityf" class="glass field" hidden><input id="city" placeholder="Scrie orașul și apasă Enter"></form>
+<form class="glass field" action="https://duckduckgo.com/"><input name="q" placeholder="Caută pe web" autocomplete="off"></form>
+<div class="apps" id="apps"></div>
+<section class="glass"><h2>Taskurile mele</h2><ul id="list"></ul><form id="add"><input id="task" placeholder="Adaugă un task"><button>Adaugă</button></form></section>
+<section class="glass"><blockquote id="quote"></blockquote></section>
+<section class="glass music"><span>♫ Muzică pentru concentrare</span><a href="https://open.spotify.com/search/lofi">Spotify</a></section>
+</main>
+<script>
+var $=function(i){return document.getElementById(i)};
+function get(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v===null?d:v}catch(e){return d}}
+function set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function tick(){var n=new Date();$('clock').textContent=n.toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'});
+$('date').innerHTML='<strong>'+n.toLocaleDateString('ro-RO',{weekday:'long'})+'</strong><br>'+n.toLocaleDateString('ro-RO',{day:'numeric',month:'long',year:'numeric'})}
+tick();setInterval(tick,5000);
+[['Google','https://www.google.com','G','#3b6fe0'],['YouTube','https://m.youtube.com','▶','#e0352b'],['Instagram','https://www.instagram.com','Ig','#b8357f'],['Facebook','https://www.facebook.com','f','#1763cf'],['Spotify','https://open.spotify.com','♫','#178a46'],['TikTok','https://www.tiktok.com','T','#111'],['GitHub','https://github.com','Gh','#3b4250'],['Wikipedia','https://ro.wikipedia.org','W','#59616f']].forEach(function(a){
+var l=document.createElement('a');l.href=a[1];l.innerHTML='<i class="glass"><b style="background:'+a[3]+'">'+a[2]+'</b></i>'+a[0];$('apps').appendChild(l)});
+var tasks=get('tasks',[]);
+function draw(){var u=$('list');u.textContent='';tasks.forEach(function(t,i){var li=document.createElement('li'),c=document.createElement('input'),s=document.createElement('span'),x=document.createElement('button');
+c.type='checkbox';c.checked=t.d;s.textContent=t.t;x.textContent='×';x.setAttribute('aria-label','Șterge');li.className=t.d?'done':'';
+c.onchange=function(){t.d=c.checked;set('tasks',tasks);draw()};x.onclick=function(){tasks.splice(i,1);set('tasks',tasks);draw()};
+li.append(c,s,x);u.appendChild(li)})}
+draw();
+$('add').onsubmit=function(e){e.preventDefault();var v=$('task').value.trim();if(!v)return;tasks.push({t:v,d:false});set('tasks',tasks);$('task').value='';draw()};
+var q=['Pașii mici, făcuți zilnic, ajung departe.','Începe înainte să te simți pregătit.','Și cea mai lungă noapte se termină cu dimineață.','Termină un lucru, apoi începe altul.'];
+$('quote').textContent=q[new Date().getDate()%q.length];
+function weather(){var c=get('city',null);if(!c)return;$('weather').textContent=c.name+' …';
+fetch('https://api.open-meteo.com/v1/forecast?latitude='+c.lat+'&longitude='+c.lon+'&current=temperature_2m').then(function(r){return r.json()}).then(function(d){$('weather').textContent=c.name+' · '+Math.round(d.current.temperature_2m)+'°C'}).catch(function(){$('weather').textContent='Vremea nu e disponibilă'})}
+$('weather').onclick=function(){$('cityf').hidden=!$('cityf').hidden;$('city').focus()};
+$('cityf').onsubmit=function(e){e.preventDefault();fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=ro&name='+encodeURIComponent($('city').value)).then(function(r){return r.json()}).then(function(d){
+var r=d.results&&d.results[0];if(!r){$('weather').textContent='Oraș negăsit, apasă din nou';return}set('city',{name:r.name,lat:r.latitude,lon:r.longitude});$('cityf').hidden=true;weather()}).catch(function(){$('weather').textContent='Vremea nu e disponibilă'})};
+weather();
+</script>
+</html>

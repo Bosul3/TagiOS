@@ -1,0 +1,164 @@
+<!doctype html><html lang="ro"><meta charset="utf-8"><title>Tagi Browser</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#1c2440;color:#f2f4f8;font:14px "Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:10px;cursor:pointer;padding:6px 11px}
+button:hover{background:#4a416b}
+:focus-visible{outline:2px solid #ff9e6b}
+#tabs{display:flex;gap:4px;padding:6px 8px 0;min-width:0}
+.tab{display:flex;align-items:center;flex:0 1 210px;min-width:60px;border-radius:12px 12px 0 0;background:#252250}
+.tab.on{background:#2e2748}
+.tab span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:8px 10px;cursor:pointer}
+#bar{display:flex;gap:4px;align-items:center;padding:6px 8px;background:#2e2748}
+#url{flex:1;min-width:0;background:#1c2440;border:1px solid #4a416b;border-radius:20px;color:#fff;padding:9px 16px;font:inherit}
+#main{flex:1;display:flex;min-height:0;position:relative}
+#views{flex:1;min-width:0;overflow:hidden;position:relative}
+webview{position:absolute;inset:0;width:100%;height:100%;visibility:hidden}webview.on{visibility:visible}
+#panel{width:340px;overflow:auto;background:#2e2748;border-left:2px solid #ff9e6b;padding:12px}
+[hidden]{display:none!important}
+h2{font-size:17px;color:#ff9e6b;margin:4px 0 10px}
+label,.row{display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid #4a416b}
+.row span,label span{flex:1;min-width:0;overflow-wrap:anywhere}
+input[type=text],textarea,select{width:100%;background:#1c2440;color:#fff;border:1px solid #4a416b;border-radius:10px;padding:8px;margin-top:8px;font:inherit}
+.act{display:block;width:100%;background:#ff9e6b;color:#2a1530;font-weight:700;margin-top:10px}
+</style>
+<div id="tabs"></div>
+<div id="bar">
+<button id="back" title="Înapoi">←</button><button id="fwd" title="Înainte">→</button><button id="reload" title="Reîncarcă (Ctrl+R)">⟳</button><button id="home" title="Acasă">⌂</button>
+<input id="url" placeholder="Caută sau scrie o adresă" spellcheck="false">
+<button id="shield" title="Reclame blocate">🛡 0</button><button id="star" title="Salvează la favorite">☆</button>
+<button data-p="fav">Favorite</button><button data-p="hist">Istoric</button><button data-p="down">Descărcări</button><button data-p="ext">Extensii</button>
+</div>
+<div id="main"><div id="views"></div><aside id="panel" hidden></aside></div>
+<script>
+const $ = (i) => document.getElementById(i), HOME = 'tagi://home/';
+const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
+const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const ENGINES = { 'Tagi Search': 'tagi://home/search?q=', 'Google': 'https://www.google.com/search?q=', 'DuckDuckGo': 'https://duckduckgo.com/?q=', 'Bing': 'https://www.bing.com/search?q=', 'Brave': 'https://search.brave.com/search?q=' };
+const PRESETS = [
+  ['Video la viteza 1.5x', "setInterval(()=>document.querySelectorAll('video').forEach(v=>v.playbackRate=1.5),1000)"],
+  ['Text mai mare', "document.body.style.zoom='1.15'"],
+  ['Ascunde bannerele cookie', "var s=document.createElement('style');s.textContent='#onetrust-consent-sdk,#CybotCookiebotDialog,.cc-window,.cookie-banner,#cookie-banner{display:none!important}html,body{overflow:auto!important}';document.head.appendChild(s)"]];
+let tabs = [], cur, ytCode = '', downloads = {}, open = null;
+const el = (p, tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; p.appendChild(e); return e; };
+const addr = (u) => { if (!u || u === HOME) return ''; if (u.startsWith(HOME)) return new URL(u).searchParams.get('q') || ''; return u; };
+
+function go(text) {
+  const s = text.trim(); if (!s) return;
+  const url = /^https?:\/\//i.test(s) ? s : /^[^\s]+\.[^\s]+$/.test(s) ? 'https://' + s : ENGINES[get('engine', 'Tagi Search')] + encodeURIComponent(s);
+  cur.view.loadURL(url).catch(() => {});
+  cur.view.focus();
+}
+function newTab(url = HOME) {
+  const view = document.createElement('webview');
+  view.setAttribute('partition', 'persist:web'); view.setAttribute('allowpopups', ''); view.src = url;
+  const tab = { view, title: 'Acasă', url, ready: false };
+  tabs.push(tab); $('views').appendChild(view);
+  view.addEventListener('page-title-updated', (e) => { tab.title = e.title; drawTabs(); });
+  const moved = () => { tab.url = view.getURL(); if (tab === cur) sync(); };
+  view.addEventListener('did-navigate', moved); view.addEventListener('did-navigate-in-page', moved);
+  view.addEventListener('will-navigate', (e) => { if (e.url === HOME + 'menu') { view.stop(); show('ext'); } });
+  view.addEventListener('dom-ready', () => {
+    tab.ready = true; moved();
+    if (!/^https?:/.test(tab.url)) return;
+    const run = (code) => view.executeJavaScript('(()=>{try{\n' + code + '\n}catch(e){console.log(e)}})()').catch(() => {});
+    const host = new URL(tab.url).hostname;
+    if (get('adblock', true) && /(^|\.)youtube\.com$/.test(host)) run(ytCode);
+    if (get('dark', false)) view.insertCSS('html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}img,video,canvas,iframe{filter:invert(1) hue-rotate(180deg)!important}');
+    PRESETS.forEach((p, i) => { if (get('preset' + i, false)) run(p[1]); });
+    get('scripts', []).forEach((s) => { if (s.on) run(s.code); });
+  });
+  view.addEventListener('did-finish-load', () => {
+    const u = view.getURL(); if (!/^https?:/.test(u)) return;
+    set('history', [{ t: view.getTitle() || u, u }, ...get('history', []).filter((h) => h.u !== u)].slice(0, 200));
+  });
+  select(tab);
+  if (url === HOME) $('url').focus();
+}
+function select(tab) { cur = tab; tabs.forEach((t) => t.view.classList.toggle('on', t === tab)); drawTabs(); sync(); }
+function close(tab) {
+  const i = tabs.indexOf(tab); tabs.splice(i, 1); tab.view.remove();
+  if (!tabs.length) newTab(); else if (tab === cur) select(tabs[Math.min(i, tabs.length - 1)]); else drawTabs();
+}
+function drawTabs() {
+  $('tabs').textContent = '';
+  tabs.forEach((t) => {
+    const d = el($('tabs'), 'div', '', 'tab' + (t === cur ? ' on' : ''));
+    el(d, 'span', t.title).onclick = () => select(t);
+    el(d, 'button', '×').onclick = () => close(t);
+  });
+  el($('tabs'), 'button', '+').onclick = () => newTab();
+}
+function sync() {
+  if (document.activeElement !== $('url')) $('url').value = addr(cur.url);
+  $('star').textContent = get('fav', []).some((f) => f.u === cur.url) ? '★' : '☆';
+}
+function show(name) { open = name; draw(); }
+function draw() {
+  const p = $('panel'); p.hidden = !open; p.textContent = ''; if (!open) return;
+  el(p, 'h2', { fav: 'Favorite', hist: 'Istoric', down: 'Descărcări', ext: 'Extensii și setări' }[open]);
+  if (open === 'fav' || open === 'hist') {
+    const key = open === 'fav' ? 'fav' : 'history', list = get(key, []);
+    if (!list.length) el(p, 'p', 'Nimic aici încă.');
+    list.forEach((item, i) => {
+      const r = el(p, 'div', '', 'row'), s = el(r, 'span', item.t); s.style.cursor = 'pointer'; s.onclick = () => go(item.u);
+      el(r, 'button', '×').onclick = () => { list.splice(i, 1); set(key, list); draw(); sync(); };
+    });
+    if (open === 'hist') el(p, 'button', 'Șterge istoricul, cookie-urile și cache-ul', 'act').onclick = async () => { set('history', []); await tagi.clear(); draw(); };
+  } else if (open === 'down') {
+    const list = Object.values(downloads).reverse();
+    if (!list.length) el(p, 'p', 'Nicio descărcare de când ai pornit browserul.');
+    list.forEach((d) => {
+      const r = el(p, 'div', '', 'row'), mb = (n) => (n / 1048576).toFixed(1) + ' MB';
+      el(r, 'span', d.name + ' · ' + (d.state === 'completed' ? 'gata' : d.state === 'progressing' ? mb(d.got) + (d.total ? ' din ' + mb(d.total) : '') : 'oprită'));
+      if (d.state === 'completed') el(r, 'button', 'Arată în folder').onclick = () => tagi.show(d.file);
+    });
+  } else {
+    const check = (text, key, def, after) => {
+      const l = el(p, 'label'), s = el(l, 'span', text), c = el(l, 'input'); c.type = 'checkbox'; c.checked = get(key, def);
+      c.onchange = () => { set(key, c.checked); if (after) after(c.checked); if (cur.ready) cur.view.reload(); };
+    };
+    check('Blocare reclame', 'adblock', true, (v) => tagi.adblock(v));
+    check('Mod întunecat pe site-uri', 'dark', false);
+    PRESETS.forEach((x, i) => check(x[0], 'preset' + i, false));
+    const mine = get('scripts', []);
+    mine.forEach((x, i) => {
+      const l = el(p, 'label'); el(l, 'span', x.name); const c = el(l, 'input'); c.type = 'checkbox'; c.checked = x.on;
+      c.onchange = () => { x.on = c.checked; set('scripts', mine); cur.view.reload(); };
+      el(l, 'button', '×').onclick = () => { mine.splice(i, 1); set('scripts', mine); draw(); };
+    });
+    el(p, 'p', 'Script nou. Adaugă doar cod pe care îl înțelegi: un script străin îți poate fura conturile.');
+    const name = el(p, 'input'); name.type = 'text'; name.placeholder = 'Nume';
+    const code = el(p, 'textarea'); code.rows = 5; code.placeholder = 'Cod JavaScript';
+    el(p, 'button', 'Salvează scriptul', 'act').onclick = () => { if (!code.value.trim()) return; set('scripts', [...mine, { name: name.value || 'Script', code: code.value, on: true }]); draw(); cur.view.reload(); };
+    el(p, 'p', 'Motor de căutare');
+    const sel = el(p, 'select'); Object.keys(ENGINES).forEach((k) => el(sel, 'option', k)); sel.value = get('engine', 'Tagi Search'); sel.onchange = () => set('engine', sel.value);
+  }
+}
+const nav = (fn) => { if (cur.ready) fn(cur.view); };
+$('back').onclick = () => nav((v) => v.canGoBack() && v.goBack());
+$('fwd').onclick = () => nav((v) => v.canGoForward() && v.goForward());
+$('reload').onclick = () => nav((v) => v.reload());
+$('home').onclick = () => cur.view.loadURL(HOME);
+$('url').onkeydown = (e) => { if (e.key === 'Enter') { e.target.blur(); go(e.target.value); } };
+$('url').onfocus = (e) => e.target.select();
+$('star').onclick = () => {
+  if (!/^https?:/.test(cur.url)) return;
+  const list = get('fav', []), i = list.findIndex((f) => f.u === cur.url);
+  if (i >= 0) list.splice(i, 1); else list.unshift({ t: cur.title, u: cur.url });
+  set('fav', list); sync(); draw();
+};
+document.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => show(open === b.dataset.p ? null : b.dataset.p));
+$('shield').onclick = () => show('ext');
+const key = (k) => { if (k === 't') newTab(); if (k === 'w') close(cur); if (k === 'r') nav((v) => v.reload()); if (k === 'l') { $('url').focus(); $('url').select(); } };
+onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && 'twlr'.includes(e.key.toLowerCase())) { e.preventDefault(); key(e.key.toLowerCase()); } };
+tagi.on('key', key);
+tagi.on('open', (u) => newTab(u));
+tagi.on('blocked', (n) => { $('shield').textContent = '🛡 ' + n; });
+tagi.on('download', (d) => { const first = !downloads[d.id]; downloads[d.id] = d; if (first) show('down'); else if (open === 'down') draw(); });
+tagi.adblock(get('adblock', true));
+tagi.youtube().then((c) => { ytCode = c; });
+newTab();
+</script>
+</html>

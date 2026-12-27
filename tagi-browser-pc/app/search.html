@@ -1,0 +1,126 @@
+<!doctype html><html lang="ro"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tagi Search</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#22242a;color:#e8eaed;font-family:sans-serif;min-height:100vh}
+main{max-width:600px;margin:auto;padding:8px 0 30px}
+header{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;padding:6px 14px}
+header a{color:#e8eaed;text-decoration:none;font-size:26px}
+h1{margin:0;text-align:center;font-size:40px;letter-spacing:-2px;color:#e2b47e}
+.me{width:36px;height:36px;border-radius:50%;background:#1e6b55;display:grid;place-items:center;justify-self:end;font-weight:700}
+body.start h1{font-size:54px}body.start header{margin-bottom:14vh}body.start h1{transform:translateY(9vh)}
+#f{display:flex;align-items:center;gap:10px;margin:8px 16px 4px;padding:0 18px;border:1px solid #4b4f57;background:#383b42;border-radius:32px}
+#f svg{flex:none}
+input{flex:1;min-width:0;padding:15px 0;border:0;background:none;color:#fff;font:inherit;outline:0}
+#x{background:none;border:0;color:#bdc1c6;font-size:22px}
+#sug button,.recent button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #3a3d44;color:#e8eaed;padding:13px 20px;font:inherit}
+nav{display:flex;overflow-x:auto;border-bottom:1px solid #4b4f57;padding:0 6px}
+nav a{white-space:nowrap;color:#9aa0a6;padding:14px 12px 10px;text-decoration:none;font-size:15px;border-bottom:3px solid transparent}
+nav a.on{color:#fff;border-color:#fff}
+.block{padding:16px;border-bottom:8px solid #16171b;overflow-wrap:anywhere}
+.big{font-size:34px;font-weight:700}
+.label{color:#9aa0a6;font-size:14px;margin-bottom:12px}
+.fold{max-height:250px;overflow:hidden;position:relative}
+.fold:not(.open)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:60px;background:linear-gradient(transparent,#22242a)}
+.fold.open{max-height:none}
+.fold p,.fold li{line-height:1.65;margin:0 0 10px}.fold h2{font-size:22px;margin:14px 0 8px}.fold ul{padding-left:20px;margin:0}
+.panel img{width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin-bottom:12px}
+.more{display:block;width:100%;margin-top:10px;padding:15px;border-radius:30px;border:1px solid #56617a;background:none;color:#e8eaed;font:inherit;font-weight:700}
+.res{display:block;text-decoration:none;color:inherit}
+.src{display:flex;gap:12px;align-items:center;font-size:14px}.src small{color:#9aa0a6;display:block}
+.src i{width:34px;height:34px;border-radius:50%;background:#fff;color:#111;display:grid;place-items:center;font:normal 700 15px serif;flex:none}
+.res h3{margin:10px 0 6px;font-size:20px;font-weight:400;color:#a8c7fa}.res p{margin:0;font-size:14px;line-height:1.6;color:#aeb2b8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}.grid img{width:100%;height:130px;object-fit:cover;border-radius:12px;display:block}
+.web{display:block;text-align:center;background:#a8c7fa;color:#11233f;font-weight:700;padding:14px;border-radius:30px;text-decoration:none;margin:14px 16px}
+.logo{display:block;margin:auto;width:150px;max-width:100%;}body.start .logo{width:240px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips a{color:#e8eaed;text-decoration:none;background:#383b42;border-radius:20px;padding:10px 16px}
+</style>
+<main>
+<header><a href="https://tagi.home/menu" aria-label="Meniu">☰</a><h1><img class="logo" src="https://tagi.home/logo.png" alt="Tagi"></h1><div class="me">T</div></header>
+<form id="f" action="https://tagi.home/search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9aa0a6" stroke-width="2.4"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l5 5"/></svg><input name="q" id="q" placeholder="Caută cu Tagi" autocomplete="off"><button type="button" id="x" aria-label="Golește">×</button></form>
+<div id="sug"></div>
+<nav id="tabs"></nav>
+<div id="top"></div>
+<div id="out"></div>
+</main>
+<script>
+var P=new URLSearchParams(location.search),q=(P.get('q')||'').trim(),e=encodeURIComponent(q),tab=P.get('t')||'all';
+var $=function(i){return document.getElementById(i)};
+function add(p,tag,text,cls){var x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;p.appendChild(x);return x}
+function plain(h){return new DOMParser().parseFromString(h,'text/html').body.textContent}
+function api(host,args){return fetch('https://'+host+'/w/api.php?format=json&origin=*&'+args).then(function(r){return r.json()})}
+function recent(){try{var o=JSON.parse(localStorage.getItem('recent'))||{};return o.c==='__CLEARED__'?o.l:[]}catch(x){return[]}}
+function store(l){try{localStorage.setItem('recent',JSON.stringify({c:'__CLEARED__',l:l}))}catch(x){}}
+function search(v){location.href='/search?q='+encodeURIComponent(v)}
+$('q').value=q;
+$('x').onclick=function(){$('q').value='';$('sug').textContent='';$('q').focus()};
+var timer;
+$('q').oninput=function(){clearTimeout(timer);var v=this.value.trim();timer=setTimeout(function(){
+ if(v.length<2){$('sug').textContent='';return}
+ api('ro.wikipedia.org','action=opensearch&limit=5&search='+encodeURIComponent(v)).then(function(d){
+  if($('q').value.trim()!==v)return;$('sug').textContent='';d[1].forEach(function(s){add($('sug'),'button',s).onclick=function(){search(s)}})}).catch(function(){})},250)};
+function host(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch(x){return''}}
+var seen={};
+function webResults(box,next){
+ var wait=add(box,'div','Caut pe web…','block');
+ return fetch('/web?q='+e+(next?'&next='+encodeURIComponent(next):'')).then(function(r){return r.text()}).then(function(h){
+  var d=new DOMParser().parseFromString(h,'text/html'),n=0;wait.remove();
+  d.querySelectorAll('.result:not(.result--ad)').forEach(function(r){
+   var link=r.querySelector('.result__a');if(!link)return;
+   var u;try{u=new URL(link.getAttribute('href'),'https://duckduckgo.com');u=u.searchParams.get('uddg')||u.href}catch(x){return}
+   if(!/^https?:/.test(u)||/(^|\.)duckduckgo\.com$/.test(host(u))||seen[u])return;
+   seen[u]=1;
+   var a=add(box,'a','','block res');a.href=u;
+   var src=add(a,'div','','src');add(src,'i',host(u).charAt(0).toUpperCase());var s=add(src,'span',host(u));add(s,'small',u.slice(0,60));
+   add(a,'h3',link.textContent.trim());var p=r.querySelector('.result__snippet');if(p)add(a,'p',p.textContent.trim());n++});
+  var f=Array.from(d.querySelectorAll('.nav-link form')).filter(function(x){return x.querySelector('input[name=s]')}).pop();
+  if(n&&f){var data=new URLSearchParams();f.querySelectorAll('input[name]').forEach(function(i){data.append(i.name,i.value)});
+   var b=add(box,'a','Mai multe site-uri ⌄','web');b.href='#';b.onclick=function(ev){ev.preventDefault();b.remove();
+    webResults(box,data.toString()).then(function(k){if(!k)add(box,'div','Nu mai sunt alte rezultate.','block')})}}
+  return n;
+ }).catch(function(){wait.remove();return 0});
+}
+function webButton(){var a=add($('out'),'a','Vezi rezultate de pe tot web-ul','web');a.href='https://duckduckgo.com/?q='+e}
+function fail(){webButton();add($('out'),'div','Wikipedia nu răspunde. Încearcă din nou sau caută pe tot web-ul.','block')}
+if(!q){
+ document.body.className='start';$('tabs').hidden=true;
+ var l=recent();
+ if(l.length){var box=add($('out'),'div','','recent');add(box,'small','Căutări recente');l.forEach(function(s){add(box,'button',s).onclick=function(){search(s)}});
+  add(box,'button','Șterge lista').onclick=function(){store([]);box.remove()}}
+}else{
+ store([q].concat(recent().filter(function(x){return x!==q})).slice(0,6));
+ [['Toate','/search?q='+e,'all'],['Imagini','/search?t=img&q='+e,'img'],['Google','https://www.google.com/search?q='+e],['Video','https://m.youtube.com/results?search_query='+e],['Hărți','https://www.openstreetmap.org/search?query='+e]].forEach(function(t){var a=add($('tabs'),'a',t[0],t[2]===tab?'on':'');a.href=t[1]});
+ if(tab==='img'){
+  api('commons.wikimedia.org','action=query&generator=search&gsrnamespace=6&gsrlimit=24&prop=imageinfo&iiprop=url&iiurlwidth=400&gsrsearch='+encodeURIComponent('filetype:bitmap '+q)).then(function(d){
+   var pages=d.query?Object.values(d.query.pages):[];
+   if(!pages.length){add($('out'),'div','Nu am găsit imagini.','block');return}
+   var g=add($('out'),'div','','grid');
+   pages.forEach(function(p){var i=p.imageinfo&&p.imageinfo[0];if(!i||!i.thumburl)return;var a=add(g,'a');a.href=i.descriptionurl;var m=add(a,'img');m.src=i.thumburl;m.alt=p.title;m.loading='lazy'})}).catch(fail);
+ }else{
+  var math=q.replace(/,/g,'.').replace(/[x×]/g,'*').replace(/[:÷]/g,'/');
+  if(/^[\d\s.+\-*\/()]+$/.test(math)&&/\d\s*[+\-*\/]\s*[\d(]/.test(math)&&!/\*\*|\/\//.test(math)){
+   try{var r=Function('return ('+math+')')();if(isFinite(r)){var c=add($('top'),'div','','block');add(c,'small',q+' =');add(c,'div',String(+r.toFixed(8)),'big')}}catch(x){}}
+  var web=add($('out'),'div'),wiki=add($('out'),'div');
+  webResults(web).then(function(n){if(!n){add(web,'div','Rezultatele de pe web nu au putut fi aduse.','block');var a=add(web,'a','Deschide în DuckDuckGo','web');a.href='https://duckduckgo.com/?q='+e}});
+  var other=add($('out'),'div','','block');add(other,'div','Caută și pe','label');var row=add(other,'div','','chips');
+  [['Google','https://www.google.com/search?q='],['Bing','https://www.bing.com/search?q='],['Brave','https://search.brave.com/search?q='],['YouTube','https://m.youtube.com/results?search_query='],['Reddit','https://www.reddit.com/search/?q='],['TikTok','https://www.tiktok.com/search?q=']].forEach(function(t){add(row,'a',t[0]).href=t[1]+e});
+  api('ro.wikipedia.org','action=query&generator=search&gsrlimit=10&prop=extracts|pageimages&exintro=1&explaintext=1&exlimit=10&exchars=600&pithumbsize=600&gsrsearch='+e).then(function(d){
+   var l=d.query?Object.values(d.query.pages).sort(function(a,b){return a.index-b.index}):[];
+   if(!l.length)return;
+   var f=l[0],p=add($('top'),'div','','block panel');
+   add(p,'div','✦ Rezumat din Wikipedia','label');
+   var fold=add(p,'div','','fold');
+   if(f.thumbnail){var m=add(fold,'img');m.src=f.thumbnail.source;m.alt=f.title}
+   var parts=plain(f.extract||'').split(/(?<=[.!?])\s+(?=[A-ZĂÂÎȘȚ„])/);
+   add(fold,'p',parts[0]||f.title);
+   if(parts.length>1){add(fold,'h2','Repere rapide');var u=add(fold,'ul');parts.slice(1,5).forEach(function(t){add(u,'li',t)})}
+   var more=add(p,'button','Afișează mai multe ⌄','more');
+   more.onclick=function(){var o=fold.classList.toggle('open');more.textContent=o?'Afișează mai puține ⌃':'Afișează mai multe ⌄'};
+   setTimeout(function(){if(fold.scrollHeight<=fold.clientHeight+2){fold.classList.add('open');more.hidden=true}},300);
+   l.slice(0,3).forEach(function(i){var a=add(wiki,'a','','block res');a.href='https://ro.wikipedia.org/?curid='+i.pageid;
+    var src=add(a,'div','','src');add(src,'i','W');var n=add(src,'span','Wikipedia');add(n,'small','https://ro.wikipedia.org');
+    add(a,'h3',i.title);add(a,'p',(i.extract||'').slice(0,170)+'…')});
+  }).catch(function(){});
+ }
+}
+</script>
+</html>

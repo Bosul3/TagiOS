@@ -1,0 +1,22 @@
+name: Construieste Tagi Browser PC
+on:
+  push:
+    branches: [tagi-browser-pc]
+    paths: ['tagi-browser-pc/**', '.github/workflows/pc.yml']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx -y @electron/packager@20.3.1 tagi-browser-pc/app TagiBrowser --platform=win32 --arch=x64 --electron-version=45.8.2 --out=dist
+      - run: cd dist && zip -qr9 ../TagiBrowser-Windows.zip TagiBrowser-win32-x64
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "pc-${{ github.run_number }}" TagiBrowser-Windows.zip --target "$GITHUB_SHA" --latest=false \
+            --title "Tagi Browser PC ${{ github.run_number }}" --notes "Tagi Browser pentru Windows 10/11 (64 de biti). Dezarhiveaza si porneste TagiBrowser.exe."
