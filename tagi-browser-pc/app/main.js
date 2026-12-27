@@ -10,32 +10,39 @@ function isAd(host) {
   return false;
 }
 
-async function webResults(q, next) {
-  try {
-    const r = await net.fetch('https://html.duckduckgo.com/html/?kl=ro-ro&q=' + encodeURIComponent(q || ''), {
-      method: next ? 'POST' : 'GET', body: next || undefined,
-      headers: next ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {},
-      signal: AbortSignal.timeout(10000)
+// net.request si registerBufferProtocol merg si pe Electron 22 (ultimul pentru Windows 7)
+function webResults(q, next) {
+  return new Promise((resolve) => {
+    const req = net.request({ method: next ? 'POST' : 'GET', url: 'https://html.duckduckgo.com/html/?kl=ro-ro&q=' + encodeURIComponent(q || '') });
+    const timer = setTimeout(() => { req.abort(); resolve(''); }, 10000);
+    const end = (text) => { clearTimeout(timer); resolve(text); };
+    if (next) req.setHeader('Content-Type', 'application/x-www-form-urlencoded');
+    req.on('response', (res) => {
+      const parts = [];
+      res.on('data', (d) => parts.push(d));
+      res.on('end', () => end(Buffer.concat(parts).toString()));
+      res.on('error', () => end(''));
     });
-    return await r.text();
-  } catch (e) { return ''; }
+    req.on('error', () => end(''));
+    req.end(next || undefined);
+  });
 }
 
-async function serve(request) {
-  const u = new URL(request.url);
-  const send = (body, type) => new Response(body, { headers: { 'content-type': type } });
-  if (u.pathname === '/web') return send(await webResults(u.searchParams.get('q'), u.searchParams.get('next')), 'text/plain; charset=utf-8');
+async function serve(url) {
+  const u = new URL(url);
+  const send = (body, mimeType) => ({ mimeType, data: Buffer.from(body) });
+  if (u.pathname === '/web') return send(await webResults(u.searchParams.get('q'), u.searchParams.get('next')), 'text/plain');
   if (u.pathname === '/logo.png') return send(read('logo.png'), 'image/png');
   const page = u.pathname === '/search' ? 'search.html' : 'home.html';
   const html = read(page).toString().replaceAll('https://tagi.home', 'tagi://home')
     .replaceAll('https://duckduckgo.com/" ', 'tagi://home/search" ').replaceAll('https://duckduckgo.com/">', 'tagi://home/search">')
     .replaceAll('__CLEARED__', '0').replaceAll('https://m.youtube.com', 'https://www.youtube.com');
-  return send(html, 'text/html; charset=utf-8');
+  return send(html, 'text/html');
 }
 
 app.whenReady().then(() => {
   const web = session.fromPartition('persist:web');
-  web.protocol.handle('tagi', serve);
+  web.protocol.registerBufferProtocol('tagi', (request, done) => serve(request.url).then((r) => done({ ...r, charset: 'utf-8' })));
   web.setUserAgent(web.getUserAgent().replace(/ (Electron|tagi-browser|TagiBrowser)\/\S+/gi, '').replace(/ Tagi Browser\/\S+/, ''));
   web.setPermissionRequestHandler((wc, permission, done) => done(permission === 'fullscreen'));
   web.webRequest.onBeforeRequest((d, done) => {
